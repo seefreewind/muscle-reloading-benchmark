@@ -1,0 +1,9 @@
+input/
+output/
+rabbit/input.rds
+rabbit/results/
+rabbit/tmp/
+rabbit/veterinary/
+.DS_Store
+._*
+__pycache__/

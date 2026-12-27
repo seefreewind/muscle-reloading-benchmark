@@ -1,0 +1,34 @@
+{
+  "cff-version": "1.2.0",
+  "message": "Please cite this release when using the code or tables.",
+  "title": "Benchmarking mouse reloading against reversed unloading in cross-species studies of skeletal muscle recovery",
+  "version": "1.0.0",
+  "type": "software",
+  "authors": [
+    {
+      "given-names": "Yu",
+      "family-names": "Zhang",
+      "affiliation": "The Second Affiliated Hospital and Yuying Children's Hospital of Wenzhou Medical University"
+    },
+    {
+      "given-names": "Yi",
+      "family-names": "Zha",
+      "affiliation": "The Second Affiliated Hospital and Yuying Children's Hospital of Wenzhou Medical University"
+    },
+    {
+      "given-names": "Da",
+      "family-names": "Lin",
+      "affiliation": "The Second Affiliated Hospital and Yuying Children's Hospital of Wenzhou Medical University"
+    },
+    {
+      "given-names": "Jinfei",
+      "family-names": "Zhuang",
+      "affiliation": "The Second Affiliated Hospital and Yuying Children's Hospital of Wenzhou Medical University"
+    }
+  ],
+  "repository-code": "https://github.com/seefreewind/muscle-reloading-benchmark",
+  "license": [
+    "MIT",
+    "CC-BY-4.0"
+  ]
+}

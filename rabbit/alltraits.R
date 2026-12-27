@@ -1,0 +1,34 @@
+library(data.table)
+t=fread('tmp/extvet/paired.tsv')
+s=fread('tmp/extvet/labels.tsv')
+d=fread('tmp/extvet/histo.tsv')
+side=function(k){
+ x=s[side==k]
+ stopifnot(!anyDuplicated(x$animal),setequal(t$animal,x$animal))
+ d[match(x$sample[match(t$animal,x$animal)],ID)]
+}
+left=side('tenotomy_repair')
+right=side('control')
+stopifnot(all(abs(t$Fat-(left$Fat-right$Fat))<1e-8))
+traits=setdiff(names(d),'ID')
+for(j in traits)t[[j]]=if(j=='CSA')log2(left[[j]]/right[[j]]) else left[[j]]-right[[j]]
+print(colSums(is.na(t)))
+perms=function(x)if(length(x)==1)matrix(x,1) else do.call(rbind,lapply(x,function(i)cbind(i,perms(setdiff(x,i)))))
+residrank=function(x,g){s=rank(x);q=s-ave(s,g);q/sqrt(sum(q^2))}
+assoc=function(x,y,g)sum(residrank(x,g)*residrank(y,g))
+one=function(i,j){
+ x=t[[i]];y=t[[j]];g=t$week
+ u=residrank(x,g);v=residrank(y,g)
+ obs=sum(u*v)
+ null=Reduce(function(a,b)as.vector(outer(a,b,'+')),lapply(split(seq_along(g),g),function(k){ix=perms(k);as.vector(matrix(v[ix],nrow(ix))%*%u[k])}))
+ stopifnot(length(null)==1658880)
+ loo=sapply(seq_along(g),function(h)assoc(x[-h],y[-h],g[-h]))
+ data.table(score=i,trait=j,partial=obs,p=mean(abs(null)>=abs(obs)-1e-11),min=min(loo),max=max(loo))
+}
+out=rbindlist(lapply(c('M1','M2','delta'),function(i)rbindlist(lapply(traits,function(j)one(i,j)))))
+out[,holm21:=p.adjust(p,'holm')]
+old=fread('results/extvet_histo.tsv')
+q=merge(old,out,by=c('score','trait'))
+stopifnot(nrow(q)==12,max(abs(q$p.x-q$p.y))<1e-10,max(abs(q$partial.x-q$partial.y))<1e-10)
+print(out[score=='delta'])
+fwrite(out,'results/extvet_alltraits.tsv',sep='\t')

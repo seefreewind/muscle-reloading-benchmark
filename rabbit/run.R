@@ -1,0 +1,95 @@
+library(data.table)
+setDTthreads(1)
+invisible(list2env(readRDS("input.rds"), envir=.GlobalEnv))
+dir.create("results",showWarnings=FALSE)
+subsetg=function(a,g)lapply(a,function(x)x[g,,drop=F])
+effects=function(a){
+ b=rowMeans(a$B);d=rowMeans(a$D)
+ list(A=d-b,C=if(!is.null(a$R))rowMeans(a$R)-d else NULL)
+}
+draw=function(a,paired=FALSE){
+ ix=function(n)sample.int(n,n,replace=T)
+ id=if(paired)ix(ncol(a$B))
+ lapply(a,function(x)x[,if(paired)id else ix(ncol(x)),drop=F])
+}
+rho=function(x,y)cor(rank(x),rank(y))
+ci=function(x)unname(quantile(x,c(.025,.975)))
+library(edgeR)
+p="tmp/extvet/"
+l=readLines(paste0(p,"matrix"))
+getv=function(k)gsub('"','',strsplit(grep(k,l,value=T,fixed=T),'\t')[[1]][-1])
+s=data.table(sample=getv("!Sample_title"),gsm=getv("!Sample_geo_accession"),week=as.integer(sub("time post-repair: 8","",getv('time post-repair:'))),side=sub('group: ','',getv('group:')))
+s[,animal:=sub('[LR]_S.*','',sample)]
+x=as.matrix(read.csv(gzfile(paste0(p,"repair.gz")),row.names=1,check.names=F))
+stopifnot(setequal(colnames(x),s$sample),!anyDuplicated(s$sample),all(x>=0),ncol(x)==34)
+s[,lib:=colSums(x)[sample]]
+a=s[side=='tenotomy_repair'];b=s[side=='control'][match(a$animal,animal)]
+stopifnot(nrow(a)==17,!anyDuplicated(a$animal),all(a$week==b$week),all(grepl('L_S',a$sample)),all(grepl('R_S',b$sample)))
+print(a);print(range(s$lib));fwrite(s,paste0(p,'labels.tsv'),sep='\t')
+y=calcNormFactors(DGEList(x[rowSums(cpm(x)>=1)>=4,]))
+m=o[rid%in%rownames(y)]
+allmap=m
+stopifnot(!anyDuplicated(m$id),!anyDuplicated(m$rid))
+v=cpm(y,log=T,prior.count=2)[m$rid,]
+r=v[,a$sample]-v[,b$sample]
+mouse=subsetg(z$adult,m$id)
+calc=function(i,j,mo=mouse){
+ e=effects(mo);u=rank(-e$A);w=rank(e$C)
+ t=rank(rowMeans(r[,j,drop=F])-rowMeans(r[,i,drop=F]))
+ e1=cor(u,t);e2=cor(w,t)
+ c(M1=e1,M2=e2,difference=e2-e1,added=cor(rank(u+w),t)-e1)
+}
+test=function(from,to){
+ i=which(a$week==from);j=which(a$week==to);k=c(i,j)
+ pt=calc(i,j)
+ null=combn(k,length(i),function(idx)calc(idx,setdiff(k,idx)))
+ loo=sapply(k,function(q)calc(setdiff(i,q),setdiff(j,q)))
+ bt=do.call(rbind,parallel::mclapply(1:2000,function(q){
+ set.seed(72000+q);calc(sample(i,replace=T),sample(j,replace=T),draw(mouse))
+ },mc.cores=4,mc.set.seed=FALSE))
+ stopifnot(all(is.finite(bt)),nrow(bt)==2000)
+ data.table(from,to,genes=nrow(m),metric=names(pt),estimate=pt,lower=apply(bt,2,ci)[1,],upper=apply(bt,2,ci)[2,],p=rowMeans(abs(null)>=abs(pt)-1e-12),looMin=apply(loo,1,min),looMax=apply(loo,1,max))
+}
+res=rbind(test(1,8),test(2,4));print(res);fwrite(res,'results/extvet.tsv',sep='\t')
+res[,holm8:=p.adjust(p,'holm')]
+res[metric=='difference',holm2:=p.adjust(p,'holm')]
+fwrite(res,'results/extvet.tsv',sep='\t')
+full=r
+check=function(name){
+ q=rbind(test(1,8),test(2,4));q[,scenario:=name];q
+}
+r=v[,a$sample];u=check("operated_only")
+r=v[,b$sample];w=check("control_only")
+r=full
+sel=m$id%in%shared
+r=r[sel,];m=m[sel];mouse=subsetg(z$adult,m$id)
+g=check("shared_intersection")
+fwrite(rbind(u,w,g),'results/extvet_sensitivity.tsv',sep='\t')
+
+r=full
+e=effects(subsetg(z$adult,allmap$id))
+stopifnot(length(e$A)==nrow(r),all(is.finite(e$A)))
+d=fread('tmp/extvet/histo.tsv')
+stopifnot(!anyDuplicated(d$ID),setequal(d$ID,s$sample),all(d$CSA>0))
+l=d[match(a$sample,ID)];rr=d[match(b$sample,ID)]
+t=data.table(animal=a$animal,week=a$week,M1=apply(r,2,rho,y=-e$A),M2=apply(r,2,rho,y=e$C))
+t[,delta:=M2-M1]
+t[,CSA:=log2(l$CSA/rr$CSA)]
+for (k in c('Fibrosis','Fat','Degen'))t[[k]]=l[[k]]-rr[[k]]
+stopifnot(all(complete.cases(t)))
+fwrite(t,'tmp/extvet/paired.tsv',sep='\t')
+perms=function(x)if(length(x)==1)matrix(x,1) else do.call(rbind,lapply(x,function(i)cbind(i,perms(setdiff(x,i)))))
+residrank=function(x,g){s=rank(x);q=s-ave(s,g);q/sqrt(sum(q^2))}
+assoc=function(x,y,g)sum(residrank(x,g)*residrank(y,g))
+one=function(i,j){
+ x=t[[i]];y=t[[j]];g=t$week
+ u=residrank(x,g);v=residrank(y,g)
+ obs=sum(u*v)
+ null=Reduce(function(a,b)as.vector(outer(a,b,'+')),lapply(split(seq_along(g),g),function(k){ix=perms(k);as.vector(matrix(v[ix],nrow(ix))%*%u[k])}))
+ stopifnot(length(null)==1658880)
+ loo=sapply(seq_along(g),function(h)assoc(x[-h],y[-h],g[-h]))
+ data.table(score=i,trait=j,partial=obs,p=mean(abs(null)>=abs(obs)-1e-11),min=min(loo),max=max(loo))
+}
+out=rbindlist(lapply(c("M1","M2","delta"),function(i)rbindlist(lapply(c("CSA","Fibrosis","Fat","Degen"),function(j)one(i,j)))))
+out[,holm:=p.adjust(p,'holm')]
+print(out);fwrite(out,'results/extvet_histo.tsv',sep='\t')
