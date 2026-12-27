@@ -2,7 +2,7 @@
   "cff-version": "1.2.0",
   "message": "Please cite this release when using the code or tables.",
   "title": "Benchmarking mouse reloading against reversed unloading in cross-species studies of skeletal muscle recovery",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "software",
   "authors": [
     {
@@ -27,8 +27,6 @@
     }
   ],
   "repository-code": "https://github.com/seefreewind/muscle-reloading-benchmark",
-  "license": [
-    "MIT",
-    "CC-BY-4.0"
-  ]
+  "license": "MIT",
+  "abstract": "R and Python scripts for comparing mouse reloading and reversed unloading in cross-species transcriptomic studies of skeletal muscle recovery. The MIT licence applies to the software. All 18 aggregate supplementary tables in results/ are separately licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Full replay requires additional processed inputs. Individual-level matrices are excluded."
 }
